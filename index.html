@@ -315,7 +315,7 @@ const norm=s=>kata2hira(toKana(String(s||'').trim(),true)).replace(/[\s　。．
 function check(q,txt){const a=answers(q),t=norm(txt);if(!t)return false;return a.kana.includes(t)||a.kanji.includes(t);}
 
 /* ---------------------------- PERGUNTAS ---------------------------- */
-const DEF={forms:['base','te','tai','vol','abase','ate','naru','adv'],types:['g','i','irr','ai','na'],levels:[5,4],rounds:15,secs:20,vary:{past:true,neg:true,pol:true},furi:'always',meaning:true,auto:false,srs:true,srsPct:50,mode:'conj',voc:{levels:[5],dirs:['mean','word']},kan:{levels:[5],dirs:['mean','kanji']},kana:{sets:['basic'],dirs:['rom','kana']},hist:true};
+const DEF={forms:['base','te','tai','vol','abase','ate','naru','adv'],types:['g','i','irr','ai','na'],levels:[5,4],rounds:15,secs:20,vary:{past:true,neg:true,pol:true},dv:{past:[0,1],neg:[0,1],pol:[0,1]},furi:'always',meaning:true,auto:false,srs:true,srsPct:50,mode:'conj',voc:{levels:[5],dirs:['mean','word']},kan:{levels:[5],dirs:['mean','kanji']},kana:{sets:['basic'],dirs:['rom','kana']},hist:true};
 const qkey=q=>JSON.stringify(qbase(q));
 
 /* ---------------------------- CAPIVARA ---------------------------- */
@@ -338,14 +338,15 @@ function capy(lv,size,anim){const dead=lv===0,ink='#2a1a10';
     :dead?`<ellipse cx="60" cy="10" rx="16" ry="4.5" fill="none" stroke="#f6c445" stroke-width="3"/>`:'';
   return`<svg class="capy ${anim||''}" viewBox="0 0 120 100" width="${size}" height="${Math.round(size*100/120)}" role="img" aria-label="capivara ${MOOD[lv]}">
    <ellipse cx="58" cy="92" rx="44" ry="5" fill="#000" opacity=".28"/>${dead?`<g transform="translate(0 106) scale(1 -1)">${g}</g>`:g}${top}</svg>`;}
-function eligible(cfg,fk){const F=FORMS[fk];return WORDS.map((w,i)=>i).filter(i=>{const w=WORDS[i];
+const dvOf=(cfg,k)=>{const a=(cfg.dv&&cfg.dv[k])||[0,1];return a.length?a:[0,1]};
+function eligible(cfg,fk){const F=FORMS[fk];if(['past','neg','pol'].some(k=>!F.dims.includes(k)&&!dvOf(cfg,k).includes(0)))return[];return WORDS.map((w,i)=>i).filter(i=>{const w=WORDS[i];
   const isV='gisk'.includes(w.t)&&w.t.length===1;
   return (F.pos==='v'?isV:!isV)&&cfg.types.includes(GROUP[w.t])&&cfg.levels.includes(w.lv)&&!w.no.includes(fk);});}
 function poolOK(cfg){return cfg.forms.filter(f=>eligible(cfg,f).length);}
 function genConj(cfg,prev){const fs=poolOK(cfg);if(!fs.length)return null;
   for(let tries=0;tries<20;tries++){const f=fs[Math.random()*fs.length|0];const el=eligible(cfg,f);const w=el[Math.random()*el.length|0];
     if(prev&&prev.w===w&&tries<19)continue;
-    const d={past:false,neg:false,pol:false};FORMS[f].dims.forEach(k=>{if(cfg.vary[k])d[k]=Math.random()<.5});
+    const d={past:false,neg:false,pol:false};FORMS[f].dims.forEach(k=>{const a=dvOf(cfg,k);d[k]=!!a[Math.random()*a.length|0]});
     return{w,f,d};}
 }
 
@@ -435,7 +436,8 @@ function hardHTML(q){loadData();if(!q.m){const w=WORDS[q.w],F=FORMS[q.f],a=answe
   return`<div class="hw">${esc(kshow(q,q.k))}</div><div class="ha">${esc((ROMA[q.k]||[''])[0])}</div>`;}
 const qbase=q=>{const o=Object.assign({},q);delete o.rv;delete o.pct;delete o.h;return o};
 
-function genQ(cfg,prev){const H=((S.histSnap||{})[cfg.mode]||[]);
+const histOK=(cfg,q)=>!q.m?cfg.forms.includes(q.f)&&['past','neg','pol'].every(k=>dvOf(cfg,k).includes(q.d[k]?1:0)):q.m==='voc'?cfg.voc.levels.includes(q.lv)&&cfg.voc.dirs.includes(q.dir):q.m==='kan'?cfg.kan.dirs.includes(q.dir):cfg.kana.dirs.includes(q.dir);
+function genQ(cfg,prev){const H=((S.histSnap||{})[cfg.mode]||[]).filter(h=>histOK(cfg,h.q));
   if(cfg.hist&&H.length&&Math.random()<.3){let tot=H.reduce((t,h)=>t+h.n,0),r=Math.random()*tot;for(const h of H){r-=h.n;if(r<=0)return Object.assign({},h.q,{h:1})}}
   return cfg.mode==='conj'?genConj(cfg,prev):genMode(cfg);}
 function histAdd(q,bad){const m=S.cfg.mode,H=(S.hist[m]=S.hist[m]||[]),k=qkey(q),h=H.find(x=>qkey(x.q)===k);
@@ -478,7 +480,7 @@ class FireNet{
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let pid;try{pid=sessionStorage.getItem('conjuga-pid');if(!pid){pid=Math.random().toString(36).slice(2,10);sessionStorage.setItem('conjuga-pid',pid)}}catch(e){pid=Math.random().toString(36).slice(2,10)}
 const S={role:null,code:'',net:null,data:{},cfg:Object.assign({},DEF,ls.get('conjuga-cfg',{})),name:ls.get('conjuga-name',''),hostPlays:false,mine:{},key:'',fbcfg:FIREBASE_CONFIG||ls.get('conjuga-fb',null),busy:false,revealing:0,prevLv:{},liveHTML:'',pad:ls.get('conjuga-pad',false),hist:ls.get('conjuga-hist',{})};
-S.cfg.vary=Object.assign({},DEF.vary,S.cfg.vary||{});['voc','kan','kana'].forEach(k=>S.cfg[k]=Object.assign({},DEF[k],S.cfg[k]||{}));if(!MODES[S.cfg.mode])S.cfg.mode='conj';if(S.cfg.hist===undefined)S.cfg.hist=true;if(S.cfg.srs===undefined)S.cfg.srs=true;if(!S.cfg.srsPct)S.cfg.srsPct=50;
+S.cfg.vary=Object.assign({},DEF.vary,S.cfg.vary||{});if(!S.cfg.dv){S.cfg.dv={};['past','neg','pol'].forEach(k=>S.cfg.dv[k]=S.cfg.vary[k]?[0,1]:[0])}['voc','kan','kana'].forEach(k=>S.cfg[k]=Object.assign({},DEF[k],S.cfg[k]||{}));if(!MODES[S.cfg.mode])S.cfg.mode='conj';if(S.cfg.hist===undefined)S.cfg.hist=true;if(S.cfg.srs===undefined)S.cfg.srs=true;if(!S.cfg.srsPct)S.cfg.srsPct=50;
 const $=s=>document.querySelector(s);
 const app=$('#app');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -633,7 +635,8 @@ function modeSettings(c){const cb=cbx;loadData();const lv=[5,4,3,2,1];
   return`<h3>Formas</h3>${FORM_GROUPS.map(([g,fs])=>`<div class="small mute" style="margin-top:6px">${g}</div><div class="opts">${fs.map(f=>cb('f:'+f,c.forms.includes(f),`${FORMS[f].name} <span class="mute small">${FORMS[f].jp}</span>`)).join('')}</div>`).join('')}
   <h3>Palavras</h3><div class="opts">${[['g','Verbos う'],['i','Verbos る'],['irr','Irregulares (する/来る)'],['ai','Adjetivos い (+いい)'],['na','Adjetivos な']].map(([k,l])=>cb('t:'+k,c.types.includes(k),l)).join('')}
    ${[5,4,3].map(l=>cb('l:'+l,c.levels.includes(l),'Nível N'+l)).join('')}</div>
-  <h3>Pedir variações</h3><div class="opts">${cb('v:past',c.vary.past,'Passado')}${cb('v:neg',c.vary.neg,'Negativo')}${cb('v:pol',c.vary.pol,'Formal / informal')}</div>`;}
+  <h3>Pedir quais variações</h3>${[['past','Presente','Passado'],['neg','Afirmativo','Negativo'],['pol','Informal','Formal']].map(([k,a,b])=>`<div class="opts">${cb('dv:'+k+':0',dvOf(c,k).includes(0),a)}${cb('dv:'+k+':1',dvOf(c,k).includes(1),b)}</div>`).join('')}
+  <p class="small mute">Desmarque um lado para pedir só o outro (ex.: só Negativo). Formas que não têm essa variação (ex.: たり, ながら) ficam de fora.</p>`;}
 function settingsHTML(){const c=S.cfg,cb=cbx;const hn=(S.hist[c.mode]||[]).length;
   return`<div class="modes" role="tablist">${Object.keys(MODES).map(k=>`<button type="button" role="tab" data-mode="${k}" class="${c.mode===k?'on':''}">${MODES[k]}</button>`).join('')}</div>
   ${modeSettings(c)}
@@ -650,7 +653,7 @@ function settingsHTML(){const c=S.cfg,cb=cbx;const hn=(S.hist[c.mode]||[]).lengt
   <p class="small mute" id="poolinfo"></p>`;}
 function bindSettings(){app.querySelectorAll('[data-k]').forEach(el=>el.onchange=()=>{const [t,v]=el.dataset.k.split(':');const c=S.cfg;
     const tog=(arr,x)=>el.checked?(arr.includes(x)?arr:arr.concat(x)):arr.filter(y=>y!==x);
-    if(t==='f')c.forms=tog(c.forms,v);if(t==='t')c.types=tog(c.types,v);if(t==='l')c.levels=tog(c.levels,+v);if(t==='v')c.vary[v]=el.checked;if(t==='o')c[v]=el.checked;
+    if(t==='f')c.forms=tog(c.forms,v);if(t==='t')c.types=tog(c.types,v);if(t==='l')c.levels=tog(c.levels,+v);if(t==='dv'){const x=+el.dataset.k.split(':')[2];c.dv=c.dv||{};let a=dvOf(c,v).slice();a=el.checked?[...new Set(a.concat(x))].sort():a.filter(y=>y!==x);if(!a.length){a=[1-x];const o=app.querySelector(`[data-k="dv:${v}:${1-x}"]`);if(o)o.checked=true}c.dv[v]=a;}if(t==='o')c[v]=el.checked;
     if(t==='vl')c.voc.levels=tog(c.voc.levels,+v);if(t==='vd')c.voc.dirs=tog(c.voc.dirs,v);if(t==='kl')c.kan.levels=tog(c.kan.levels,+v);if(t==='kd')c.kan.dirs=tog(c.kan.dirs,v);
     if(t==='ks')c.kana.sets=tog(c.kana.sets,v);if(t==='kr')c.kana.dirs=tog(c.kana.dirs,v);saveCfg();});
   app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{S.cfg.mode=b.dataset.mode;saveCfg();if(S.net)S.net.set('state/mode',S.cfg.mode);const y=scrollY;render(true);scrollTo(0,y)});
