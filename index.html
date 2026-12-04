@@ -150,6 +150,16 @@ pre{background:var(--bg2);padding:10px;border-radius:10px;font-size:12px;overflo
 @keyframes punin{0%{transform:translate(-50%,-50%) scale(2.4) rotate(-14deg);opacity:0}12%{transform:translate(-50%,-50%) scale(.95) rotate(-5deg);opacity:1}20%{transform:translate(-50%,-50%) scale(1.05) rotate(-7deg)}80%{opacity:1}100%{transform:translate(-50%,-62%) scale(1) rotate(-6deg);opacity:0}}
 body.shake #app{animation:shake .45s ease-out}
 @media(prefers-reduced-motion:reduce){.pun{animation:none;opacity:.95}body.shake #app{animation:none}}
+.zans{font-size:15px;font-weight:700;margin-top:2px;overflow-wrap:anywhere}
+.zoo li.ng .zans{color:var(--ng)}.zoo li.ok .zans{color:var(--ok)}
+.report table.rep{font-size:14px;min-width:100%}
+.report .rep th,.report .rep td{padding:6px 8px;white-space:nowrap}
+.report .rep td.qd{white-space:normal;min-width:200px}
+.report .rep th.c,.report .rep td.c{text-align:center}
+.report .rep tr.grp td{background:var(--bg2);color:var(--pol);font-weight:700;font-size:13px}
+.report td.rate.hi{background:color-mix(in srgb,var(--ok) 28%,transparent)}.report td.rate.mid{background:color-mix(in srgb,var(--pol) 25%,transparent)}.report td.rate.lo{background:color-mix(in srgb,var(--ng) 28%,transparent)}
+.report td.ans.ok{color:var(--ok)}.report td.ans.ng{color:var(--ng);text-decoration:line-through;text-decoration-thickness:1px}
+.weak{margin:0;padding-left:20px}.weak li{margin:3px 0}
 @keyframes pop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
 .pop{animation:pop .25s ease-out}
 @media(prefers-reduced-motion:reduce){.pop,.capy.up,.capy.down{animation:none}.timer i{transition:none}}
@@ -357,13 +367,13 @@ function punishPick(s,id){const mode=(s.opts||{}).pun||'sometimes';if(mode==='of
   const bad=missRun(id,s.round)>=1;
   if(!bad)return null;const h=hashStr((s.gid||'')+'|'+s.round+'|'+id);
   if(mode==='sometimes'&&h%100>=50)return null;return USFX[(h>>>8)%USFX.length];}
-function punish(fx,who){if(!fx)return;const a=audio();if(a)try{fx.play(a)}catch(e){}
+function punish(fx,who,silent){if(!fx)return;if(!silent){const a=audio();if(a)try{fx.play(a)}catch(e){}}
   const el=document.createElement('div');el.className='pun';el.innerHTML=`${who?`<small>${esc(who)}</small>`:''}${esc(fx.txt)}`;document.body.appendChild(el);
   document.body.classList.remove('shake');void document.body.offsetWidth;document.body.classList.add('shake');setTimeout(()=>el.remove(),1700);}
 function hostPunishScan(){const s=st();if(S.role!=='host'||s.phase!=='question'&&s.phase!=='reveal')return;const ar=(S.data.answers||{})['r'+s.round]||{};
   S.punSeen=S.punSeen||{};const P=S.data.players||{};
   for(const id in ar){const k=mkey(s)+'|'+id;if(S.punSeen[k])continue;S.punSeen[k]=1;if(ar[id].ok||id===pid)continue;
-    const fx=punishPick(s,id);if(fx)setTimeout(()=>punish(fx,(P[id]||{}).name),150);}}
+    const fx=punishPick(s,id);if(fx)setTimeout(()=>punish(fx,(P[id]||{}).name,true),150);}}
 
 /* ---------------------------- PERGUNTAS ---------------------------- */
 const DEF={forms:['base','te','tai','vol','abase','ate','naru','adv'],types:['g','i','irr','ai','na'],levels:[5,4],rounds:15,secs:20,vary:{past:true,neg:true,pol:true},dv:{past:[0,1],neg:[0,1],pol:[0,1]},furi:'always',meaning:true,auto:false,pun:'sometimes',srs:true,srsPct:50,mode:'conj',voc:{levels:[5],dirs:['mean','word']},kan:{levels:[5],dirs:['mean','kanji']},kana:{sets:['basic'],dirs:['rom','kana']},hist:true};
@@ -599,7 +609,7 @@ async function startGame(){
   const c=S.cfg;if(!modePool(c)){toast('Nada para perguntar com essa seleção: confira as opções do modo.');return}
   ls.set('conjuga-cfg',c);
   if(S.hostPlays&&!(S.data.players||{})[pid])await joinAs(S.name||'Professor');
-  await S.net.set('answers',null);S.histSnap=JSON.parse(JSON.stringify(S.hist));
+  await S.net.set('answers',null);await S.net.set('log',null);S.histSnap=JSON.parse(JSON.stringify(S.hist));
   const base={phase:'lobby',mode:c.mode,round:0,total:c.rounds,gid:Math.random().toString(36).slice(2,8),opts:{furi:c.furi,meaning:c.meaning,pun:c.pun||'sometimes'}};
   await S.net.set('state',base);
   nextRound(base);
@@ -609,6 +619,7 @@ function nextRound(base){const s=base||st(),c=S.cfg;const r=(s.round||0)+1;
   if(r>total){if(c.srs&&srs.length&&extra<5){q=srs.shift().q;total++;extra++}else{S.net.set('state',Object.assign({},s,{phase:'end'}));return}}
   else{const i=srs.findIndex(x=>x.due<=r);if(i>=0)q=srs.splice(i,1)[0].q}
   if(!q)q=genQ(c,s.q);const now=S.net.now();
+  S.net.set('log/r'+r,q);
   S.net.set('state',{phase:'question',mode:c.mode,gid:s.gid||'x',round:r,total,extra,q,srs,hard:s.hard||[],start:now,deadline:now+c.secs*1000,opts:{furi:c.furi,meaning:c.meaning,pun:c.pun||'sometimes'}});}
 function reveal(){const s=st();if(s.phase!=='question')return;
   const ar=(S.data.answers||{})['r'+s.round]||{};const part=players().filter(p=>p.on||ar[p.id]);
@@ -638,6 +649,54 @@ function submit(){const s=st();if(s.phase!=='question')return;const r=s.round;if
 function submitMC(j){const s=st();if(s.phase!=='question'||S.mine[mkey(s)]||!isMC(s.q))return;
   const now=S.net.now(),ok=checkAny(s.q,j),pts=ok?100+Math.round(50*Math.max(0,s.deadline-now)/Math.max(1,s.deadline-s.start)):0,a=String(optLabel(s.q,j)).slice(0,40);
   S.mine[mkey(s)]={a,ok,pts,c:j};if(!ok)punish(punishPick(s,pid));else audio();S.net.set('answers/r'+s.round+'/'+pid,{a,ok,pts,c:j,t:now});render(true);}
+
+
+/* ---------------------------- RELATÓRIO DO PROFESSOR ---------------------------- */
+const DIRL={voc:{mean:'palavra → significado',word:'significado → palavra',read:'leitura'},kan:{mean:'kanji → significado',kanji:'significado → kanji',read:'leitura'},kana:{rom:'kana → romaji',kana:'romaji → kana'}};
+function qcats(q){loadData();const C=[];
+  if(!q.m){const F=FORMS[q.f],ch={past:['Presente','Passado'],neg:['Afirmativo','Negativo'],pol:['Informal','Formal']},gn={past:'Tempo',neg:'Polaridade',pol:'Formalidade'};
+    C.push(['Forma',F.name+(F.pos==='a'?' (adjetivo)':'')]);F.dims.forEach(k=>C.push([gn[k],ch[k][q.d[k]?1:0]]));C.push(['Tipo de palavra',TLABEL[WORDS[q.w].t]]);}
+  else if(q.m==='voc'||q.m==='kan'){C.push(['Nível','N'+(q.m==='voc'?q.lv:KAN[q.i][1])]);C.push(['Tipo de pergunta',DIRL[q.m][q.dir]])}
+  else{C.push(['Tipo de pergunta',DIRL.kana[q.dir]]);C.push(['Grupo',q.k.length>1?'combinados':KSETS.dak.includes(q.k)?'com ゛゜':'básico'])}
+  return C;}
+function qdesc(q){loadData();if(!q.m){const w=WORDS[q.w],F=FORMS[q.f],ch={past:['','Passado'],neg:['','Negativo'],pol:['Informal','Formal']};
+    const t=F.dims.map(k=>ch[k][q.d[k]?1:0]).filter(Boolean).join(' ');return`${w.kanji} · ${F.name}${t?' · '+t:''}`}
+  if(q.m==='voc')return`${q.dir==='word'?VOC[q.lv][q.i][2]:vE(VOC[q.lv][q.i])[0]} (${DIRL.voc[q.dir]})`;
+  if(q.m==='kan')return`${q.dir==='kanji'?KAN[q.i][2]:KAN[q.i][0]} (${DIRL.kan[q.dir]})`;
+  return`${q.dir==='kana'?(ROMA[q.k]||[''])[0]:kshow(q,q.k)} (${DIRL.kana[q.dir]})`;}
+function qright(q){loadData();if(!q.m){const a=answers(q);return a.kanji[0]+(a.kanji[0]!==a.kana[0]?' ('+a.kana[0]+')':'')}
+  if(q.m==='voc'){const w=VOC[q.lv][q.i];return q.dir==='mean'?w[2]:q.dir==='word'?vE(w)[0]:vR(w).join('・')}
+  if(q.m==='kan'){const k=KAN[q.i];return q.dir==='mean'?k[2]:q.dir==='kanji'?k[0]:[k[3],k[4]].filter(Boolean).join('|').split('|').join('、')}
+  return q.dir==='rom'?(ROMA[q.k]||[''])[0]:kshow(q,q.k);}
+function reportData(){const s=st(),A=S.data.answers||{},LOG=S.data.log||{},P=ranking();const rounds=[];
+  for(let r=1;r<=(s.round||0);r++){const q=LOG['r'+r];if(q)rounds.push({r,q,ar:A['r'+r]||{}})}
+  const stat={};P.forEach(p=>stat[p.id]={});const groups=[];
+  rounds.forEach(({q,ar})=>qcats(q).forEach(([g,l])=>{let G=groups.find(x=>x.g===g);if(!G)groups.push(G={g,ls:[]});if(!G.ls.includes(l))G.ls.push(l);
+    P.forEach(p=>{const a=ar[p.id],k=g+'|'+l,o=stat[p.id][k]=stat[p.id][k]||{ok:0,n:0};o.n++;if(a&&a.ok)o.ok++})}));
+  const ORD=['Forma','Tempo','Polaridade','Formalidade','Tipo de palavra','Nível','Tipo de pergunta','Grupo'];groups.sort((a,b)=>ORD.indexOf(a.g)-ORD.indexOf(b.g));
+  return{P,rounds,stat,groups};}
+const rateCls=o=>!o||!o.n?'':o.ok/o.n>=.75?'hi':o.ok/o.n>=.4?'mid':'lo';
+function weak(st0){return Object.entries(st0).filter(([k,o])=>o.n>=2&&o.ok/o.n<.6).sort((a,b)=>a[1].ok/a[1].n-b[1].ok/b[1].n).slice(0,3).map(([k,o])=>`${k.split('|')[1]} (${o.ok}/${o.n})`);}
+function reportHTML(){const{P,rounds,stat,groups}=reportData();if(!rounds.length||!P.length)return'';
+  const head=`<tr><th></th>${P.map(p=>`<th class="c">${esc(p.name)}</th>`).join('')}</tr>`;
+  const brk=groups.map(G=>`<tr class="grp"><td colspan="${P.length+1}">${esc(G.g)}</td></tr>`+G.ls.map(l=>`<tr><td>${esc(l)}</td>${P.map(p=>{const o=stat[p.id][G.g+'|'+l];return`<td class="c rate ${rateCls(o)}">${o?o.ok+'/'+o.n:'—'}</td>`}).join('')}</tr>`).join('')).join('');
+  const wk=P.map(p=>{const w=weak(stat[p.id]);return`<li><b>${esc(p.name)}</b>: ${w.length?w.map(esc).join(' · '):'<span class="mute">nada abaixo de 60%</span>'}</li>`}).join('');
+  const mat=rounds.map(({r,q,ar})=>`<tr><td class="r">${r}</td><td class="qd">${esc(qdesc(q))}<div class="small" style="color:var(--ok)">${esc(qright(q))}</div></td>${P.map(p=>{const a=ar[p.id];return`<td class="c ans ${a?(a.ok?'ok':'ng'):''}">${a?esc(a.a):'<span class="mute">—</span>'}</td>`}).join('')}</tr>`).join('');
+  return`<section class="panel report" style="margin-top:20px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Relatório do professor</h2><div class="row"><button type="button" id="bcsv">Baixar planilha (CSV)</button><button type="button" id="bcsvc">Copiar</button></div></div>
+   <p class="small mute">Só aparece na sua tela. Verde: 75%+ de acerto · amarelo: 40–74% · vermelho: abaixo de 40%.</p>
+   <h3>Onde cada aluno mais erra</h3><ul class="weak">${wk}</ul>
+   <h3>Acertos por tipo</h3><div class="scroll"><table class="rep">${head}${brk}</table></div>
+   <h3>Resposta de cada aluno, rodada a rodada</h3><div class="scroll"><table class="rep">${`<tr><th class="r">#</th><th>Pergunta / resposta certa</th>${P.map(p=>`<th class="c">${esc(p.name)}</th>`).join('')}</tr>`}${mat}</table></div></section>`;}
+function reportCSV(){const{P,rounds,stat,groups}=reportData();const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';const L=[];
+  L.push(['Rodada','Pergunta','Resposta certa',...P.map(p=>p.name)].map(q).join(','));
+  rounds.forEach(({r,q:qq,ar})=>L.push([r,qdesc(qq),qright(qq),...P.map(p=>{const a=ar[p.id];return a?(a.ok?'✓ ':'✗ ')+a.a:'—'})].map(q).join(',')));
+  L.push('');L.push(['Categoria','Tipo',...P.map(p=>p.name)].map(q).join(','));
+  groups.forEach(G=>G.ls.forEach(l=>L.push([G.g,l,...P.map(p=>{const o=stat[p.id][G.g+'|'+l];return o?o.ok+'/'+o.n:''})].map(q).join(','))));
+  L.push('');L.push(['Aluno','Pontos','Acertos'].map(q).join(','));P.forEach(p=>L.push([p.name,p.score,p.ok].map(q).join(',')));
+  return'﻿'+L.join('\r\n');}
+function bindReport(){const b=$('#bcsv');if(b)b.onclick=()=>{const blob=new Blob([reportCSV()],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download=`conjuga-${S.code}-${new Date().toISOString().slice(0,10)}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
+  const c=$('#bcsvc');if(c)c.onclick=()=>navigator.clipboard.writeText(reportCSV().replace(/^﻿/,'')).then(()=>c.textContent='Copiado!',()=>c.textContent='Não deu para copiar');}
 
 /* ---------------------------- TELAS ---------------------------- */
 function ruby(w){if(w.kanji===w.kana)return esc(w.kana);let i=0;while(i<w.kanji.length&&i<w.kana.length&&w.kanji[w.kanji.length-1-i]===w.kana[w.kana.length-1-i])i++;
@@ -733,12 +792,12 @@ function viewLobby(){const P=players();
 const zooMode=()=>S.role==='host'&&!S.hostPlays;
 function liveList(s){const ar=(S.data.answers||{})['r'+s.round]||{};const rk=ranking();const zoo=zooMode();
   const rows=rk.map(p=>{const a=ar[p.id];return{p,a,cls:a?(a.ok?'ok':'ng'):''}});
-  const sig=JSON.stringify(rows.map(r=>[r.p.id,r.p.name,r.p.score,r.p.lv,r.cls,r.a&&r.a.pts]))+zoo;
+  const sig=JSON.stringify(rows.map(r=>[r.p.id,r.p.name,r.p.score,r.p.lv,r.cls,r.a&&r.a.pts,r.a&&r.a.a]))+zoo+s.phase;
   if(sig===S.liveSig)return null;S.liveSig=sig;
   if(!rows.length)return'<li class="mute">Ninguém na sala</li>';
   return rows.map(({p,a,cls})=>{const an=capyAnim(p.id,p.lv);
-    if(zoo)return`<li class="${cls}">${capy(p.lv,96,an)}<div class="n">${esc(p.name)}</div><div class="s">${a&&a.ok?'+'+a.pts+' · ':''}${p.score} pts · ${MOOD[p.lv]}</div></li>`;
-    return`<li class="${cls}">${capy(p.lv,46,an)}<span class="n ${p.id===pid?'me':''}">${esc(p.name)}<span class="mood"> · ${MOOD[p.lv]}</span></span><span class="mark">${a?(a.ok?'○':'×'):'…'}</span><span class="s">${a&&a.ok?'+'+a.pts+' · ':''}${p.score}</span></li>`}).join('');}
+    if(zoo)return`<li class="${cls}">${capy(p.lv,96,an)}<div class="n">${esc(p.name)}</div>${s.phase==='reveal'?`<div class="zans">${a?esc(a.a):'<span class="mute">sem resposta</span>'}</div>`:''}<div class="s">${a&&a.ok?'+'+a.pts+' · ':''}${p.score} pts · ${MOOD[p.lv]}</div></li>`;
+    return`<li class="${cls}">${capy(p.lv,46,an)}<span class="n ${p.id===pid?'me':''}">${esc(p.name)}<span class="mood"> · ${S.role==='host'&&s.phase==='reveal'&&a?esc(a.a):MOOD[p.lv]}</span></span><span class="mark">${a?(a.ok?'○':'×'):'…'}</span><span class="s">${a&&a.ok?'+'+a.pts+' · ':''}${p.score}</span></li>`}).join('');}
 function myCapy(){const me=ranking().find(p=>p.id===pid);if(!me)return'';const an=capyAnim('me',me.lv);
   return`${capy(me.lv,96,an)}<div><span class="small mute">Sua capivara</span><b>${MOOD[me.lv]}</b><span class="small mute">${me.score} pts · ${me.ok} acertos</span></div>`;}
 function timerTxt(s){const left=Math.max(0,(s.deadline||0)-S.net.now());return{left,pct:100*left/Math.max(1,(s.deadline-s.start))};}
@@ -786,6 +845,7 @@ function viewEnd(){const rk=ranking(),s=st(),host=S.role==='host';const top=[rk[
   <section class="panel"><table><thead><tr><th>#</th><th>Nome</th><th>Capivara</th><th class="r">Pontos</th><th class="r">Acertos</th><th class="r">Melhor sequência</th></tr></thead>
   <tbody>${rk.map((p,i)=>`<tr><td>${i+1}</td><td class="${p.id===pid?'me':''}">${esc(p.name)}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap">${capy(p.lv,40)}<span class="small">${MOOD[p.lv]}</span></div></td><td class="r">${p.score}</td><td class="r">${p.ok}/${s.total}</td><td class="r">${p.best}</td></tr>`).join('')}</tbody></table></section>
   ${H.length?`<section class="panel" style="margin-top:20px"><h2>Para revisar: o que mais gente errou</h2><ul class="hard">${H.map(h=>`<li>${hardHTML(h.q)}<div class="small" style="color:var(--ng)">${h.pct}% erraram</div></li>`).join('')}</ul></section>`:''}
+  ${host?reportHTML():''}
   ${host?'<div class="hostbar"><button class="main" id="bagain">Jogar de novo (mesma sala)</button><button id="blobby">Mudar configurações</button></div>':'<p class="hint">Espere o professor começar outra partida.</p>'}`;}
 
 function screenKey(){if(!S.role)return'home';const s=st();if(S.role==='player'&&!(S.data.players||{})[pid])return'kicked';
@@ -833,7 +893,7 @@ function bind(k){const on=(id,fn)=>{const e=$(id);if(e)e.onclick=fn};
       const pad=$('#pad');if(pad)pad.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c){const i=$('#ans');i.value=toKana(i.value,true)+b.dataset.c;showPrev()}else padKey(b.dataset.x)};
       a.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit()}});}
     on('#brev',()=>{S.revealing=st().round;reveal()});on('#bnext',()=>nextRound());on('#bend',()=>S.net.set('state',Object.assign({},st(),{phase:'end'})));}
-  if(k==='end'){on('#bagain',()=>{S.mine={};startGame()});on('#blobby',()=>{S.mine={};S.net.set('answers',null);S.net.set('state',{phase:'lobby',mode:S.cfg.mode,round:0,total:S.cfg.rounds,opts:{}})});}
+  if(k==='end'){bindReport();on('#bagain',()=>{S.mine={};startGame()});on('#blobby',()=>{S.mine={};S.net.set('answers',null);S.net.set('state',{phase:'lobby',mode:S.cfg.mode,round:0,total:S.cfg.rounds,opts:{}})});}
   if(k==='kicked')on('#brejoin',()=>joinAs(S.name));}
 document.addEventListener('keydown',e=>{const q=st().q;if(q&&isMC(q)&&st().phase==='question'&&/^[1-4]$/.test(e.key)&&!/INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName||'')){submitMC(+e.key-1);return}});
 document.addEventListener('keydown',e=>{if(S.role==='host'&&e.key==='Enter'&&st().phase==='reveal'&&!$('#ans')){e.preventDefault();nextRound()}});
